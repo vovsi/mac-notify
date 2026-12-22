@@ -13,7 +13,7 @@ A small macOS background app that sends you a Telegram message when files finish
 
 - One message per Finder copy window, sent about 15 seconds after the whole copy finishes, not one per file.
 - Copies made without a Finder copy window (by apps in the background, `cp`, instant copies on the same disk) are not reported.
-- Separate messages for copied, moved, moved to Trash, restored from Trash, Trash emptied, permanently deleted, and interrupted copies.
+- Separate messages for copied, moved, moved to Trash, restored from Trash, permanently deleted, and interrupted copies. Emptying the Trash is not reported.
 - Watches your home folder and all writable external disks. Ejecting a disk is not reported.
 - Event driven: it sleeps until macOS reports a file change.
 

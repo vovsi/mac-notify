@@ -680,7 +680,7 @@ final class Monitor {
         let held = all.filter { pending.contains(base($0.path)) }.map(\.path)
         removed = removed.filter { r in held.contains { r.key == $0 || r.key.hasPrefix($0 + "/") } }
         let done = all.filter { !held.contains($0.path) }
-        emit("🗑 Корзина очищена", done.filter { inTrash($0.path) }.map { var i = $0.item; i.from = nil; return i })
+        // Emptying the Trash is not reported.
         emit("❌ Удалено безвозвратно", done.filter { !inTrash($0.path) }.map(\.item))
     }
 }
