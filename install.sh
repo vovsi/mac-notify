@@ -17,7 +17,7 @@ if ! xcrun --find swiftc >/dev/null 2>&1; then
   exit 1
 fi
 
-# Rebuilding changes the signature and resets Full Disk Access, so build only when the source changed.
+# Without a certificate, rebuilding resets Full Disk Access, so build only when the source changed.
 HASH=$(cat $SOURCES $ICON | shasum -a 256 | cut -d' ' -f1)
 if [ ! -x "$BIN" ] || [ "$(cat "$APP/Contents/Resources/source.sha" 2>/dev/null)" != "$HASH" ]; then
   mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
@@ -37,7 +37,9 @@ if [ ! -x "$BIN" ] || [ "$(cat "$APP/Contents/Resources/source.sha" 2>/dev/null)
 </dict></plist>
 P
   echo "$HASH" > "$APP/Contents/Resources/source.sha"
-  codesign --force --sign - "$APP"
+  # With a certificate the signature stays the same after a rebuild, so macOS keeps Full Disk Access.
+  IDENTITY=$(security find-identity -v -p codesigning | awk '$2 ~ /^[0-9A-F]{40}$/ {print $2; exit}')
+  codesign --force --sign "${IDENTITY:--}" "$APP"
 fi
 [ "${1:-}" = "--build-only" ] && exit 0
 

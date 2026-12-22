@@ -95,7 +95,7 @@ git pull
 bash install.sh
 ```
 
-If the source changed, the app is rebuilt and macOS may drop its Full Disk Access. Turn MacNotify off and on again in System Settings; if that does not help, remove it with "−" and add `~/Applications/MacNotify.app` again.
+If the source changed, the app is rebuilt. If you have a code signing certificate in your keychain, the installer signs the app with it and Full Disk Access is kept. Without one, macOS may drop the access. Turn MacNotify off and on again in System Settings; if that does not help, remove it with "−" and add `~/Applications/MacNotify.app` again.
 
 ## Uninstall
 
