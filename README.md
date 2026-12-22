@@ -1,4 +1,8 @@
-# mac-notify
+<p align="center">
+  <img src="icon/icon.png" width="128" height="128" alt="MacNotify icon">
+</p>
+
+<h1 align="center">mac-notify</h1>
 
 A small macOS menu bar app that sends you Telegram messages when files finish being copied or moved (what, how much, from where and to where) and, optionally, when Claude Code finishes or needs your attention.
 

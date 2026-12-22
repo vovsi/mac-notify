@@ -4,6 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 LABEL=local.mac-notify
 SOURCES="main.swift notices.swift ui.swift"
+ICON=icon/AppIcon.icns
 SUPPORT="$HOME/Library/Application Support/MacNotify"
 PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
 DEST="$HOME/Applications"
@@ -17,10 +18,11 @@ if ! xcrun --find swiftc >/dev/null 2>&1; then
 fi
 
 # Rebuilding changes the signature and resets Full Disk Access, so build only when the source changed.
-HASH=$(cat $SOURCES | shasum -a 256 | cut -d' ' -f1)
+HASH=$(cat $SOURCES $ICON | shasum -a 256 | cut -d' ' -f1)
 if [ ! -x "$BIN" ] || [ "$(cat "$APP/Contents/Resources/source.sha" 2>/dev/null)" != "$HASH" ]; then
   mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
   xcrun swiftc -O $SOURCES -o "$BIN"
+  cp "$ICON" "$APP/Contents/Resources/AppIcon.icns"
   cat > "$APP/Contents/Info.plist" <<P
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -28,6 +30,7 @@ if [ ! -x "$BIN" ] || [ "$(cat "$APP/Contents/Resources/source.sha" 2>/dev/null)
 <key>CFBundleIdentifier</key><string>$LABEL</string>
 <key>CFBundleName</key><string>MacNotify</string>
 <key>CFBundleExecutable</key><string>MacNotify</string>
+<key>CFBundleIconFile</key><string>AppIcon</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleShortVersionString</key><string>1.0</string>
 <key>LSUIElement</key><true/>
@@ -52,7 +55,7 @@ rm -rf "$DEST/FileNotify.app"
 
 mkdir -p "$SUPPORT" "$HOME/Library/LaunchAgents"
 # Keep the source and scripts next to the settings.
-[ "$PWD" = "$SUPPORT" ] || cp $SOURCES install.sh uninstall.sh "$SUPPORT/"
+[ "$PWD" = "$SUPPORT" ] || { cp $SOURCES install.sh uninstall.sh "$SUPPORT/"; mkdir -p "$SUPPORT/icon"; cp "$ICON" "$SUPPORT/icon/"; }
 if [ ! -f "$SUPPORT/config.json" ] || [ "${1:-}" = "--reconfigure" ]; then "$BIN" setup; fi
 
 cat > "$PLIST" <<P
