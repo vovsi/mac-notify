@@ -10,6 +10,7 @@ struct Config: Codable {
     var exclude: [String] = []          // absolute or ~/ paths
     var ignoreGitRepos = true
     var minSizeBytes: Int64 = 0
+    var notifications: [String: NoticeSettings]? = nil   // by Kind; nil = defaults
 }
 
 let home = NSHomeDirectory()
@@ -26,10 +27,14 @@ func saveConfig(_ c: Config) throws {
     let enc = JSONEncoder()
     enc.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
     let data = try enc.encode(c)
-    // Create with 0600 up front so the token is never world-readable.
-    unlink(configPath)
-    guard FileManager.default.createFile(atPath: configPath, contents: data, attributes: [.posixPermissions: 0o600])
-    else { throw CocoaError(.fileWriteUnknown) }
+    try writeAtomically(data, to: configPath, mode: 0o600)
+}
+
+/// The new file gets its permissions up front, so a token in it is never world-readable, and readers never see half a file.
+func writeAtomically(_ data: Data, to path: String, mode: Int) throws {
+    let tmp = path + ".\(getpid()).tmp"
+    guard FileManager.default.createFile(atPath: tmp, contents: data, attributes: [.posixPermissions: mode]),
+          rename(tmp, path) == 0 else { unlink(tmp); throw CocoaError(.fileWriteUnknown) }
 }
 
 func log(_ s: String) {
@@ -152,11 +157,12 @@ func pretty(_ p: String) -> String {
 
 struct Item { var name: String; var isDir: Bool; var files: Int; var size: Int64?; var from: String?; var to: String?; var objects: Int? = nil }
 
-func message(_ title: String, _ items: [Item]) -> String {
+/// Values for the placeholders of the files format.
+func fileValues(_ title: String, _ items: [Item]) -> [String: String] {
     let files = items.reduce(0) { $0 + $1.files }
     let sizes = items.compactMap(\.size)
     let total = sizes.isEmpty && files > 0 ? "размер неизвестен" : sizeText(sizes.reduce(0, +))
-    var out = [title]
+    var list: [String] = []
     let limit = 10
     for i in items.sorted(by: { ($0.size ?? 0) > ($1.size ?? 0) }).prefix(limit) {
         var l = (i.isDir ? "📁 " : "📄 ") + i.name
@@ -164,22 +170,18 @@ func message(_ title: String, _ items: [Item]) -> String {
             let count = i.objects.map { plural($0, "объект", "объекта", "объектов") } ?? plural(i.files, "файл", "файла", "файлов")
             l += " — " + (i.isDir ? count + ", " : "") + (i.size.map(sizeText) ?? "размер неизвестен")
         }
-        out.append(l)
+        list.append(l)
     }
-    if items.count > limit { out.append("…и ещё \(items.count - limit)") }
-    func places(_ label: String, _ v: [String?]) {
+    if items.count > limit { list.append("…и ещё \(items.count - limit)") }
+    func places(_ v: [String?]) -> String {
         let u = Array(Set(v.compactMap { $0 })).sorted()
-        if u.isEmpty { return }
-        out.append(label + u.prefix(3).map(pretty).joined(separator: ", ") + (u.count > 3 ? " и ещё \(u.count - 3)" : ""))
+        return u.prefix(3).map(pretty).joined(separator: ", ") + (u.count > 3 ? " и ещё \(u.count - 3)" : "")
     }
     let objects = items.reduce(0) { $0 + ($1.objects ?? $1.files) }
     let count = objects <= 1 ? "" : items.contains { $0.objects != nil }
         ? " (\(plural(objects, "объект", "объекта", "объектов")))" : " (\(plural(files, "файл", "файла", "файлов")))"
-    out.append("")
-    places("Откуда: ", items.map(\.from))
-    places("Куда: ", items.map(\.to))
-    out.append("Размер: \(total)" + count)
-    return String(out.joined(separator: "\n").prefix(4000))
+    return ["операция": title, "список": list.joined(separator: "\n"), "откуда": places(items.map(\.from)),
+            "куда": places(items.map(\.to)), "размер": total + count]
 }
 
 // MARK: - Monitor
@@ -192,7 +194,7 @@ final class Monitor {
     struct Ren { var paths: [String] = []; var known: Set<String> = []; var last = 0.0; var sizes: [String: Int64] = [:]
                  var gone: Set<String> = []; var viaTemp = false; var isDir = false }
 
-    let cfg: Config, sender: Sender
+    let cfg: Config, sender: Sender, live: LiveConfig
     let q = DispatchQueue(label: "monitor")
     var roots: [String] = []
     var stream: FSEventStreamRef?
@@ -212,8 +214,9 @@ final class Monitor {
     let excluded: [String]
     let quiet = 4.0
 
-    init(_ c: Config, _ s: Sender) {
-        cfg = c; sender = s
+    init(_ l: LiveConfig, _ s: Sender) {
+        let c = l.current
+        live = l; cfg = c; sender = s
         excluded = c.exclude.map { ($0 as NSString).expandingTildeInPath }
     }
 
@@ -535,8 +538,11 @@ final class Monitor {
     func emit(_ title: String, _ items: [Item]) {
         let bytes = items.compactMap(\.size).reduce(0, +)
         if items.isEmpty || (cfg.minSizeBytes > 0 && bytes < cfg.minSizeBytes) { return }
+        let c = live.current
+        let text = render(c.format(.files), fileValues(title, items))
+        if !c.isOn(.files) || text.isEmpty { return }
         log("sent: \(title), items: \(items.count), windows open: \(ops.filter { $0.ended == nil }.count)")
-        sender.send("🗂️ Files\n\n" + message(title, items))
+        sender.send(text)
     }
 
     func tick() {
@@ -717,18 +723,33 @@ func setup() -> Never {
 
 setvbuf(stdout, nil, _IOLBF, 0)
 let args = CommandLine.arguments
-if args.contains("setup") { setup() }
-
 let dry = args.contains("--dry-run")
-var config = loadConfig() ?? Config()
-if dry { config = Config(); config.watch = Array(args.drop { $0 != "--dry-run" }.dropFirst()) }
-else {
-    guard !config.token.isEmpty, config.chatId != 0 else { log("not configured, run: MacNotify setup"); exit(1) }
-    // Without Full Disk Access ~/.Trash is unreadable. launchd restarts us until access is granted.
-    guard let d = opendir(home + "/.Trash") else { log("no Full Disk Access"); exit(1) }
-    closedir(d)
+switch args.dropFirst().first {
+case "setup": setup()
+case "check-access": exit(hasDiskAccess() ? 0 : 1)
+case "claude-hook": Claude.hook(dryRun: dry); exit(0)
+case "claude-remove":
+    var off = Config()
+    for k in Kind.allCases { off.update(k) { $0.enabled = false } }
+    do { try Claude.sync(off); exit(0) } catch { print(error.localizedDescription); exit(1) }
+default: break
 }
-let monitor = Monitor(config, Sender(config, dryRun: dry))
-monitor.start()
-RunLoop.main.run()
 
+if dry {
+    var c = Config()
+    c.watch = Array(args.drop { $0 != "--dry-run" }.dropFirst())
+    let monitor = Monitor(LiveConfig(c), Sender(c, dryRun: true))
+    monitor.start()
+    withExtendedLifetime(monitor) { RunLoop.main.run() }
+}
+
+let config = loadConfig() ?? Config()
+guard !config.token.isEmpty, config.chatId != 0 else { log("not configured, run: MacNotify setup"); exit(1) }
+do { try Claude.sync(config) } catch { log("Claude hooks: \(error.localizedDescription)") }
+
+let live = LiveConfig(config)
+let monitor = Monitor(live, Sender(config, dryRun: false))
+// Without Full Disk Access ~/.Trash is unreadable.
+let diskAccess = hasDiskAccess()
+if diskAccess { monitor.start() } else { log("no Full Disk Access"); restartWhenDiskAccessIsGranted() }
+runApp(live, diskAccess: diskAccess)

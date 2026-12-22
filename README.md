@@ -1,6 +1,6 @@
 # mac-notify
 
-A small macOS background app that sends you a Telegram message when files finish being copied or moved: what, how much, from where and to where.
+A small macOS menu bar app that sends you Telegram messages when files finish being copied or moved (what, how much, from where and to where) and, optionally, when Claude Code finishes or needs your attention.
 
 ```
 🗂️ Files
@@ -45,7 +45,23 @@ The terminal prints `✅ Работает.` when everything is running. The app 
 
 ## Settings
 
-Settings live in `~/Library/Application Support/MacNotify/config.json`, which the installer creates. See [config.example.json](config.example.json) for the format. Keep all keys except `watch`, which is optional.
+Click the bell in the menu bar to turn each notification on or off. **Настройки…** opens a window where you can edit the message format with a live preview and send a test message. Changes apply at once.
+
+| Notification | Placeholders |
+| --- | --- |
+| Files | `{операция}` `{список}` `{откуда}` `{куда}` `{размер}` |
+| Claude needs attention | `{название}` `{ответ}` `{проект}` `{причина}` |
+| Claude finished | `{название}` `{ответ}` `{проект}` |
+
+A line is left out when all its placeholders are empty.
+
+**Claude Code** notifications are off by default. Turning one on adds a hook to `~/.claude/settings.json` that runs MacNotify; turning it off removes that hook. Other hooks are not touched. `{ответ}` is the first 300 characters of Claude's last reply.
+
+**Выйти** stops the app until the next login.
+
+### Config file
+
+Settings live in `~/Library/Application Support/MacNotify/config.json`, which the installer creates. See [config.example.json](config.example.json) for the format. Keep all keys except `watch` and `notifications`, which are optional.
 
 | Key | Meaning |
 | --- | --- |
@@ -54,8 +70,9 @@ Settings live in `~/Library/Application Support/MacNotify/config.json`, which th
 | `exclude` | Folders to ignore |
 | `ignoreGitRepos` | Ignore copies and moves inside git repositories (default `true`) |
 | `minSizeBytes` | Skip operations smaller than this (default `0`) |
+| `notifications` | Switches and formats, written by the settings window |
 
-Apply changes:
+Apply changes made by hand:
 
 ```bash
 launchctl kickstart -k gui/$UID/local.mac-notify
@@ -82,11 +99,11 @@ If the source changed, the app is rebuilt and macOS may drop its Full Disk Acces
 bash uninstall.sh
 ```
 
-This stops the app and deletes the saved token. Then delete `~/Applications/MacNotify.app` and `~/Library/Application Support/MacNotify` by hand.
+This stops the app, removes its Claude Code hooks and deletes the saved token. Then delete `~/Applications/MacNotify.app` and `~/Library/Application Support/MacNotify` by hand.
 
 ## Privacy
 
-- File names, folder names and sizes are sent to Telegram. Nothing else leaves your Mac.
+- File names, folder names and sizes are sent to Telegram. With Claude notifications on, so are the session title, the project folder name and the beginning of Claude's reply. Nothing else leaves your Mac.
 - The bot token is stored only in `config.json` on your Mac, readable by your user only. Never commit that file.
 
 ## Limitations
@@ -99,5 +116,5 @@ This stops the app and deletes the saved token. Then delete `~/Applications/MacN
 
 The log is at `~/Library/Application Support/MacNotify/log.txt`. It contains no names of copied files.
 
-- `no Full Disk Access`: grant access as described in step 3. The app retries every 15 seconds.
+- `no Full Disk Access`: grant access as described in step 3. The app checks again every few seconds and restarts itself once access is granted. Claude notifications work without it.
 - `not configured`: run `bash install.sh --reconfigure`, or check that `config.json` is valid JSON.
