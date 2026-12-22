@@ -536,7 +536,7 @@ final class Monitor {
         let bytes = items.compactMap(\.size).reduce(0, +)
         if items.isEmpty || (cfg.minSizeBytes > 0 && bytes < cfg.minSizeBytes) { return }
         log("sent: \(title), items: \(items.count), windows open: \(ops.filter { $0.ended == nil }.count)")
-        sender.send("Files\n\n" + message(title, items))
+        sender.send("🗂️ Files\n\n" + message(title, items))
     }
 
     func tick() {
