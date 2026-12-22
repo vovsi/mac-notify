@@ -3,6 +3,8 @@
 A small macOS background app that sends you a Telegram message when files finish being copied, moved or deleted: what, how much, from where and to where.
 
 ```
+Files
+
 📋 Скопировано
 📁 artists — 21 объект, 756 МБ
 📄 update.bin — 9,5 МБ
