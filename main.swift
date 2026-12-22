@@ -573,7 +573,7 @@ final class Monitor {
         // Moved in from an unwatched place; fresh mtime means an app saved the file.
         for d in lostDst where (info(d)?.mtime ?? t) < t - 60 && !inRepo(d) { pairs.append((nil, d, nil)) }
 
-        var moved: [Item] = [], trashed: [Item] = [], restored: [Item] = []
+        var moved: [Item] = [], restored: [Item] = []
         let tops = Set(pairs.compactMap { $0.0 })
         for (s, d, size) in pairs {
             if let s, tops.contains(parent(s)) { continue }
@@ -590,14 +590,11 @@ final class Monitor {
             }
             let it = Item(name: base(s ?? d), isDir: info(d)?.isDir ?? false, files: m.files, size: m.size,
                           from: s.map(parent), to: parent(d))
-            if inTrash(d) {
-                if let s, inTrash(s) { continue }
-                var x = it; x.to = nil; trashed.append(x)
-            } else if let s, inTrash(s) { var x = it; x.from = nil; restored.append(x) }
+            if inTrash(d) { continue }                                       // deletions are not reported
+            if let s, inTrash(s) { var x = it; x.from = nil; restored.append(x) }
             else { moved.append(it) }
         }
         emit("📦 Перемещено", moved)
-        emit("🗑 Удалено в Корзину", trashed)
         emit("♻️ Восстановлено из Корзины", restored)
     }
 
@@ -670,18 +667,15 @@ final class Monitor {
         return c.count > 1 && c[0] == "Volumes" && info("/Volumes/" + c[1]) == nil
     }
 
+    // Deletions are not reported; they are tracked only to recognize moves between volumes.
     func flushRemoved() {
         // A re-created path means the file was replaced, not deleted.
         // Files of an ejected disk are not deleted either.
         removed = removed.filter { info($0.key) == nil && !onEjectedDisk($0.key) }
-        let all = removedRoots()
         // Hold back sources of a move that is still in progress.
         let pending = Set(groups.values.flatMap { $0.items.keys.map(base) } + ops.compactMap { $0.path.map(base) })
-        let held = all.filter { pending.contains(base($0.path)) }.map(\.path)
+        let held = removedRoots().filter { pending.contains(base($0.path)) }.map(\.path)
         removed = removed.filter { r in held.contains { r.key == $0 || r.key.hasPrefix($0 + "/") } }
-        let done = all.filter { !held.contains($0.path) }
-        // Emptying the Trash is not reported.
-        emit("❌ Удалено безвозвратно", done.filter { !inTrash($0.path) }.map(\.item))
     }
 }
 

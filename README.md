@@ -1,6 +1,6 @@
 # mac-notify
 
-A small macOS background app that sends you a Telegram message when files finish being copied, moved or deleted: what, how much, from where and to where.
+A small macOS background app that sends you a Telegram message when files finish being copied or moved: what, how much, from where and to where.
 
 ```
 Files
@@ -15,7 +15,7 @@ Files
 
 - One message per Finder copy window, sent about 15 seconds after the whole copy finishes, not one per file.
 - Copies made without a Finder copy window (by apps in the background, `cp`, instant copies on the same disk) are not reported.
-- Separate messages for copied, moved, moved to Trash, restored from Trash, permanently deleted, and interrupted copies. Emptying the Trash is not reported.
+- Separate messages for copied, moved, restored from Trash, and interrupted copies. Deletions are not reported.
 - Watches your home folder and all writable external disks. Ejecting a disk is not reported.
 - Event driven: it sleeps until macOS reports a file change.
 
@@ -52,7 +52,7 @@ Settings live in `~/Library/Application Support/MacNotify/config.json`, which th
 | `token`, `chatId` | Telegram bot and chat, filled in by the installer |
 | `watch` | Folders to watch. Leave it out for the home folder and all writable disks |
 | `exclude` | Folders to ignore |
-| `ignoreGitRepos` | Ignore copies and deletions inside git repositories (default `true`) |
+| `ignoreGitRepos` | Ignore copies and moves inside git repositories (default `true`) |
 | `minSizeBytes` | Skip operations smaller than this (default `0`) |
 
 Apply changes:
