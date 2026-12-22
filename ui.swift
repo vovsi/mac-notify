@@ -227,16 +227,26 @@ final class TrayApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// launchd restarts the app when it just exits, so the job is stopped instead. It is back after the next login.
     @objc func quit() {
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: "/bin/launchctl")
-        p.arguments = ["bootout", "gui/\(getuid())/local.mac-notify"]
-        try? p.run()
-        p.waitUntilExit()
+        launchctl("bootout", "gui/\(getuid())/local.mac-notify")
         NSApp.terminate(nil)
     }
 }
 
 // MARK: - Start
+
+func launchctl(_ args: String...) {
+    let p = Process()
+    p.executableURL = URL(fileURLWithPath: "/bin/launchctl")
+    p.arguments = args
+    p.standardError = FileHandle.nullDevice
+    if (try? p.run()) != nil { p.waitUntilExit() }
+}
+
+/// Does nothing when the job is already running.
+func startLaunchdJob() {
+    launchctl("bootstrap", "gui/\(getuid())", home + "/Library/LaunchAgents/local.mac-notify.plist")
+    launchctl("kickstart", "gui/\(getuid())/local.mac-notify")
+}
 
 func hasDiskAccess() -> Bool {
     guard let d = opendir(home + "/.Trash") else { return false }

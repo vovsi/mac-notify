@@ -743,6 +743,13 @@ if dry {
     withExtendedLifetime(monitor) { RunLoop.main.run() }
 }
 
+// Opened from Finder, or reopened by macOS after a permission change: leave the work to the launchd job,
+// a second copy would send every message twice.
+if ProcessInfo.processInfo.environment["XPC_SERVICE_NAME"]?.hasPrefix("application.") == true {
+    startLaunchdJob()
+    exit(0)
+}
+
 let config = loadConfig() ?? Config()
 guard !config.token.isEmpty, config.chatId != 0 else { log("not configured, run: MacNotify setup"); exit(1) }
 do { try Claude.sync(config) } catch { log("Claude hooks: \(error.localizedDescription)") }
