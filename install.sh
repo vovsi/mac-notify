@@ -2,13 +2,13 @@
 # Usage: install.sh [--reconfigure]   |   install.sh --build-only <dir>
 set -euo pipefail
 cd "$(dirname "$0")"
-LABEL=local.file-notify
-SUPPORT="$HOME/Library/Application Support/FileNotify"
+LABEL=local.mac-notify
+SUPPORT="$HOME/Library/Application Support/MacNotify"
 PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
 DEST="$HOME/Applications"
 [ "${1:-}" = "--build-only" ] && DEST="$2"
-APP="$DEST/FileNotify.app"
-BIN="$APP/Contents/MacOS/FileNotify"
+APP="$DEST/MacNotify.app"
+BIN="$APP/Contents/MacOS/MacNotify"
 
 if ! xcrun --find swiftc >/dev/null 2>&1; then
   echo "Нужны инструменты разработчика Apple. Выполните: xcode-select --install"
@@ -25,8 +25,8 @@ if [ ! -x "$BIN" ] || [ "$(cat "$APP/Contents/Resources/source.sha" 2>/dev/null)
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
 <key>CFBundleIdentifier</key><string>$LABEL</string>
-<key>CFBundleName</key><string>FileNotify</string>
-<key>CFBundleExecutable</key><string>FileNotify</string>
+<key>CFBundleName</key><string>MacNotify</string>
+<key>CFBundleExecutable</key><string>MacNotify</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleShortVersionString</key><string>1.0</string>
 <key>LSUIElement</key><true/>
@@ -36,6 +36,18 @@ P
   codesign --force --sign - "$APP"
 fi
 [ "${1:-}" = "--build-only" ] && exit 0
+
+# The app used to be called FileNotify: stop it and take over its settings.
+OLD_LABEL=local.file-notify
+OLD_SUPPORT="$HOME/Library/Application Support/FileNotify"
+launchctl bootout "gui/$UID/$OLD_LABEL" 2>/dev/null || true
+rm -f "$HOME/Library/LaunchAgents/$OLD_LABEL.plist"
+if [ -d "$OLD_SUPPORT" ] && [ ! -e "$SUPPORT" ]; then
+  FROM_OLD=0; [ "$PWD" = "$OLD_SUPPORT" ] && FROM_OLD=1
+  mv "$OLD_SUPPORT" "$SUPPORT"
+  if [ "$FROM_OLD" = 1 ]; then cd "$SUPPORT"; fi
+fi
+rm -rf "$DEST/FileNotify.app"
 
 mkdir -p "$SUPPORT" "$HOME/Library/LaunchAgents"
 # Keep the source and scripts next to the settings.
@@ -60,7 +72,7 @@ launchctl bootout "gui/$UID/$LABEL" 2>/dev/null && sleep 1 || true
 launchctl bootstrap "gui/$UID" "$PLIST"
 sleep 3
 if grep -q "no Full Disk Access" "$SUPPORT/log.txt"; then
-  echo "Последний шаг: включите FileNotify в «Полный доступ к диску» (если его нет в списке, перетащите туда из открывшейся папки)."
+  echo "Последний шаг: включите MacNotify в «Полный доступ к диску» (если его нет в списке, перетащите туда из открывшейся папки)."
   open -R "$APP"
   open "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles"
   echo "Жду разрешения…"

@@ -13,7 +13,7 @@ struct Config: Codable {
 }
 
 let home = NSHomeDirectory()
-let supportDir = home + "/Library/Application Support/FileNotify"
+let supportDir = home + "/Library/Application Support/MacNotify"
 let configPath = supportDir + "/config.json"
 
 func loadConfig() -> Config? {
@@ -36,7 +36,7 @@ func log(_ s: String) {
     FileHandle.standardError.write("\(ISO8601DateFormatter().string(from: Date())) \(s)\n".data(using: .utf8)!)
 }
 
-let debug = ProcessInfo.processInfo.environment["FN_DEBUG"] != nil
+let debug = ProcessInfo.processInfo.environment["MN_DEBUG"] != nil
 
 // MARK: - Telegram
 
@@ -615,7 +615,7 @@ final class Monitor {
         }
         // One operation can fill many folders: wait until the whole volume is quiet and report them together.
         let busy = Set(groups.filter { t - $0.value.last < quiet }.map { volume($0.key + "/") })
-        var moved: [Item] = [], copied: [Item] = []
+        var moved: [Item] = []
         for (dir, g0) in groups where !finderBusy(dir) && !busy.contains(volume(dir + "/")) {
             var g = g0
             if g.items.isEmpty { groups[dir] = nil; continue }
@@ -640,16 +640,16 @@ final class Monitor {
             if t - g.sigSince < (fresh ? 15 : 2) { continue }
             groups[dir] = nil
 
+            // Copies without a Finder window are made by apps in the background and are not reported.
             // Moving between volumes = copy, then delete the source.
             let gone = removedRoots()
             for var i in items {
                 if let r = gone.first(where: { base($0.path) == i.name && $0.item.size == i.size && $0.item.files == i.files && parent($0.path) != dir }) {
                     i.from = parent(r.path); moved.append(i)
                     removed = removed.filter { $0.key != r.path && !$0.key.hasPrefix(r.path + "/") }
-                } else { copied.append(i) }
+                }
             }
         }
-        emit("📋 Скопировано", copied)
         emit("📦 Перемещено", moved)
     }
 
@@ -729,7 +729,7 @@ let dry = args.contains("--dry-run")
 var config = loadConfig() ?? Config()
 if dry { config = Config(); config.watch = Array(args.drop { $0 != "--dry-run" }.dropFirst()) }
 else {
-    guard !config.token.isEmpty, config.chatId != 0 else { log("not configured, run: FileNotify setup"); exit(1) }
+    guard !config.token.isEmpty, config.chatId != 0 else { log("not configured, run: MacNotify setup"); exit(1) }
     // Without Full Disk Access ~/.Trash is unreadable. launchd restarts us until access is granted.
     guard let d = opendir(home + "/.Trash") else { log("no Full Disk Access"); exit(1) }
     closedir(d)

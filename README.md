@@ -12,6 +12,7 @@ A small macOS background app that sends you a Telegram message when files finish
 ```
 
 - One message per Finder copy window, sent about 15 seconds after the whole copy finishes, not one per file.
+- Copies made without a Finder copy window (by apps in the background, `cp`, instant copies on the same disk) are not reported.
 - Separate messages for copied, moved, moved to Trash, restored from Trash, Trash emptied, permanently deleted, and interrupted copies.
 - Watches your home folder and all writable external disks. Ejecting a disk is not reported.
 - Event driven: it sleeps until macOS reports a file change.
@@ -36,13 +37,13 @@ The installer builds the app on your Mac and then walks you through:
 
 1. **Bot token.** In Telegram open [@BotFather](https://t.me/BotFather), send `/newbot` and paste the token into the terminal. Input is hidden.
 2. **Chat.** Send any message to your new bot, then confirm the chat in the terminal with `y`.
-3. **Full Disk Access.** System Settings opens by itself. Turn on **FileNotify** under Privacy & Security → Full Disk Access. If it is not listed, drag it in from the Finder window that opens.
+3. **Full Disk Access.** System Settings opens by itself. Turn on **MacNotify** under Privacy & Security → Full Disk Access. If it is not listed, drag it in from the Finder window that opens.
 
 The terminal prints `✅ Работает.` when everything is running. The app starts automatically at login.
 
 ## Settings
 
-Settings live in `~/Library/Application Support/FileNotify/config.json`, which the installer creates. See [config.example.json](config.example.json) for the format. Keep all keys except `watch`, which is optional.
+Settings live in `~/Library/Application Support/MacNotify/config.json`, which the installer creates. See [config.example.json](config.example.json) for the format. Keep all keys except `watch`, which is optional.
 
 | Key | Meaning |
 | --- | --- |
@@ -55,7 +56,7 @@ Settings live in `~/Library/Application Support/FileNotify/config.json`, which t
 Apply changes:
 
 ```bash
-launchctl kickstart -k gui/$UID/local.file-notify
+launchctl kickstart -k gui/$UID/local.mac-notify
 ```
 
 Connect a different bot or chat:
@@ -71,7 +72,7 @@ git pull
 bash install.sh
 ```
 
-If the source changed, the app is rebuilt and macOS may drop its Full Disk Access. Turn FileNotify off and on again in System Settings; if that does not help, remove it with "−" and add `~/Applications/FileNotify.app` again.
+If the source changed, the app is rebuilt and macOS may drop its Full Disk Access. Turn MacNotify off and on again in System Settings; if that does not help, remove it with "−" and add `~/Applications/MacNotify.app` again.
 
 ## Uninstall
 
@@ -79,7 +80,7 @@ If the source changed, the app is rebuilt and macOS may drop its Full Disk Acces
 bash uninstall.sh
 ```
 
-This stops the app and deletes the saved token. Then delete `~/Applications/FileNotify.app` and `~/Library/Application Support/FileNotify` by hand.
+This stops the app and deletes the saved token. Then delete `~/Applications/MacNotify.app` and `~/Library/Application Support/MacNotify` by hand.
 
 ## Privacy
 
@@ -89,13 +90,12 @@ This stops the app and deletes the saved token. Then delete `~/Applications/File
 ## Limitations
 
 - `~/Library` (except iCloud Drive and other cloud folders), hidden files, `node_modules`, caches, and photo and music libraries are ignored.
-- `cp` without `-p` is not recognised as a copy, because the new file looks the same as one just created.
-- Unpacking an archive can be reported as a copy.
+- A Finder copy so short that its window closes almost at once can be missed.
 - Two simultaneous Finder copies into the same folder are reported together, once both finish.
 
 ## Troubleshooting
 
-The log is at `~/Library/Application Support/FileNotify/log.txt`. It contains no names of copied files.
+The log is at `~/Library/Application Support/MacNotify/log.txt`. It contains no names of copied files.
 
 - `no Full Disk Access`: grant access as described in step 3. The app retries every 15 seconds.
 - `not configured`: run `bash install.sh --reconfigure`, or check that `config.json` is valid JSON.
