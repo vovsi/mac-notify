@@ -1,0 +1,8 @@
+{
+  "chatId": 0,
+  "exclude": ["~/Work", "/Volumes/Backup"],
+  "ignoreGitRepos": true,
+  "minSizeBytes": 0,
+  "token": "",
+  "watch": ["~", "/Volumes/MyDisk"]
+}

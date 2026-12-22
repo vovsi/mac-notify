@@ -1,0 +1,12 @@
+# Holds the Telegram bot token
+config.json
+.env
+*.log
+log.txt
+
+# Build output
+*.app/
+build/
+
+.DS_Store
+.claude/settings.local.json
