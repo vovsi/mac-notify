@@ -102,7 +102,12 @@ func info(_ p: String) -> Info? {
     return Info(size: dir ? 0 : s.st_size, ino: s.st_ino, isDir: dir,
                 mtime: Double(s.st_mtimespec.tv_sec) + Double(s.st_mtimespec.tv_nsec) / 1e9)
 }
-func parent(_ p: String) -> String { (p as NSString).deletingLastPathComponent }
+func parent(_ p: String) -> String {
+    // Bridged strings are many times slower to compare and measure than native ones.
+    var r = (p as NSString).deletingLastPathComponent
+    r.makeContiguousUTF8()
+    return r
+}
 func base(_ p: String) -> String { (p as NSString).lastPathComponent }
 
 /// Pre-order walk. Return false from the visitor to skip a directory's contents.
@@ -213,6 +218,7 @@ final class Monitor {
     var reported: [(path: String, until: Double)] = []
     let excluded: [String]
     let quiet = 4.0
+    let maxHold = 30.0      // an idle folder does not wait longer than this for the rest of its volume
 
     init(_ l: LiveConfig, _ s: Sender) {
         let c = l.current
@@ -308,8 +314,25 @@ final class Monitor {
                 let old = Array(subscriptions.values)
                 subscriptions = [:]
                 if !old.isEmpty { DispatchQueue.main.async { old.forEach(Progress.removeSubscriber) } }
-            } else { arm() }
+            } else { pruneSubscriptions(); arm() }
         }
+    }
+
+    /// With constant background writes the queue never empties, so drop what is no longer needed along the way.
+    func pruneSubscriptions() {
+        if gitCache.count > 5000 { gitCache.removeAll() }
+        if subscriptions.isEmpty { return }
+        var needed = Set<String>()
+        for dir in groups.keys {
+            var d = dir
+            while d.utf8.count > 1 && needed.insert(d).inserted { d = parent(d) }
+        }
+        needed.formUnion(ops.map(\.via))
+        // NSNull = the subscription is still being set up.
+        let old = subscriptions.filter { !needed.contains($0.key) && !($0.value is NSNull) }
+        if old.isEmpty { return }
+        for d in old.keys { subscriptions[d] = nil }
+        DispatchQueue.main.async { old.values.forEach(Progress.removeSubscriber) }
     }
 
     func refreshRoots() {
@@ -323,7 +346,8 @@ final class Monitor {
             let me = Unmanaged<Monitor>.fromOpaque(ptr!).takeUnretainedValue()
             let arr = unsafeBitCast(paths, to: NSArray.self)
             for i in 0..<n {
-                guard let d = arr[i] as? NSDictionary, let p = d["path"] as? String else { continue }
+                guard let d = arr[i] as? NSDictionary, var p = d["path"] as? String else { continue }
+                p.makeContiguousUTF8()
                 me.handle(p, Int(flags[i]), (d["fileID"] as? NSNumber)?.uint64Value ?? 0)
             }
         }
@@ -338,7 +362,7 @@ final class Monitor {
         added.forEach(scan)
     }
 
-    func volume(_ p: String) -> String { roots.filter { p.hasPrefix($0 + "/") }.max { $0.count < $1.count } ?? "" }
+    func volume(_ p: String) -> String { roots.filter { p.hasPrefix($0 + "/") }.max { $0.utf8.count < $1.utf8.count } ?? "" }
 
     func handle(_ p: String, _ fl: Int, _ fid: UInt64) {
         if debug { log("ev \(String(fl, radix: 16)) \(fid) \(p)") }
@@ -423,7 +447,7 @@ final class Monitor {
         if ops.contains(where: { o in o.path.map { created == $0 || created.hasPrefix($0 + "/") } ?? false }) { return }
         let top = volume(created)
         var dir = parent(created)
-        while dir.count >= top.count && dir.count > 1 {
+        while dir.utf8.count >= top.utf8.count && dir.utf8.count > 1 {
             if subscriptions[dir] == nil {
                 let d = dir
                 subscriptions[d] = NSNull()
@@ -606,20 +630,21 @@ final class Monitor {
 
     func flushCreated(_ t: Double) {
         // Items inside a folder that is being copied belong to that folder's group.
-        for dir in groups.keys.sorted(by: { $0.count > $1.count }) {
+        for dir in groups.keys.sorted(by: { $0.utf8.count > $1.utf8.count }) {
             guard let g = groups[dir] else { continue }
             var a = dir
-            while a.count > 1 && groups[parent(a)]?.items[a] == nil { a = parent(a) }
-            guard a.count > 1 else { continue }
+            while a.utf8.count > 1 && groups[parent(a)]?.items[a] == nil { a = parent(a) }
+            guard a.utf8.count > 1 else { continue }
             let up = parent(a)
             groups[up]!.last = max(groups[up]!.last, g.last)
             if g.items.values.contains(where: \.cloned) { groups[up]!.items[a]!.cloned = true }
             groups[dir] = nil
         }
-        // One operation can fill many folders: wait until the whole volume is quiet and report them together.
+        // One operation can fill many folders: wait until the whole volume is quiet and report them together,
+        // but not forever: a background app may never stop writing.
         let busy = Set(groups.filter { t - $0.value.last < quiet }.map { volume($0.key + "/") })
         var moved: [Item] = []
-        for (dir, g0) in groups where !finderBusy(dir) && !busy.contains(volume(dir + "/")) {
+        for (dir, g0) in groups where !finderBusy(dir) && (t - g0.last > maxHold || !busy.contains(volume(dir + "/"))) {
             var g = g0
             if g.items.isEmpty { groups[dir] = nil; continue }
             var items: [Item] = [], sig = "", fresh = false
